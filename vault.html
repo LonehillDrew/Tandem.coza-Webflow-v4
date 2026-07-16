@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vault — Tandem Flow Explorer</title>
+  <link rel="stylesheet" href="assets/css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand"><span class="logo-dot"></span> Tandem Flow Explorer</div>
+    <nav>
+      <a href="index.html">Dashboard</a>
+      <a href="chart.html?chart=old">Old Flow</a>
+      <a href="chart.html?chart=new">New Flow</a>
+      <a href="vault.html" class="active">Vault</a>
+      <a href="notes.html">Pinned Notes</a>
+    </nav>
+  </header>
+
+  <div class="vault-shell">
+    <aside class="vault-sidebar">
+      <button class="btn" id="new-note-btn" type="button" style="width:100%;">+ New note</button>
+      <input type="search" id="vault-search" class="field-input" placeholder="Search notes…" />
+
+      <div class="vault-tabs">
+        <button data-tab="all" class="active" type="button">All</button>
+        <button data-tab="folders" type="button">Folders</button>
+        <button data-tab="tags" type="button">Tags</button>
+      </div>
+
+      <div class="vault-tab-pane active" data-pane="all">
+        <div class="file-list" id="file-list"></div>
+      </div>
+
+      <div class="vault-tab-pane" data-pane="folders">
+        <div style="display:flex;gap:6px;margin-bottom:8px;">
+          <button class="btn secondary small" id="new-folder-btn" style="flex:1;" type="button">+ Folder</button>
+        </div>
+        <div class="folder-list" id="folder-list"></div>
+        <div class="file-list" id="folder-files-list" style="margin-top:12px;"></div>
+      </div>
+
+      <div class="vault-tab-pane" data-pane="tags">
+        <div class="tag-list" id="tag-list"></div>
+        <div class="file-list" id="tag-files-list" style="margin-top:12px;"></div>
+      </div>
+
+      <div style="margin-top:auto;display:flex;gap:6px;">
+        <button class="btn secondary small" id="export-vault-btn" type="button" style="flex:1;">Export vault (.md)</button>
+      </div>
+    </aside>
+
+    <div class="vault-main" id="vault-main">
+      <div class="vault-empty" id="vault-empty">
+        <h2>No note selected</h2>
+        <p>Click a note from the sidebar, or create a new one to get started.</p>
+        <button class="btn" onclick="document.getElementById('new-note-btn').click()" type="button">+ Create your first note</button>
+      </div>
+
+      <div id="vault-note-view" style="display:none;flex-direction:column;flex:1;min-height:0;">
+        <div class="vault-toolbar">
+          <input type="text" id="note-title-input" class="title-input" placeholder="Untitled note" />
+          <div class="segmented" id="view-mode-toggle">
+            <button data-view="split" class="active" type="button">Split</button>
+            <button data-view="write-only" type="button">Write</button>
+            <button data-view="preview-only" type="button">Read</button>
+          </div>
+          <button class="btn secondary small" id="export-note-btn" type="button">Export .md</button>
+          <button class="btn danger small" id="delete-note-btn" type="button">Delete</button>
+        </div>
+        <div class="vault-meta">
+          <label>Folder:
+            <select id="note-folder-select"><option value="">(none)</option></select>
+          </label>
+          <label>Tags:
+            <span class="vault-tag-chips" id="note-tag-chips"></span>
+            <input type="text" id="note-tag-input" placeholder="add tag + Enter" style="width:120px;" />
+          </label>
+          <span style="margin-left:auto;color:var(--text-faint);" id="save-status">—</span>
+        </div>
+        <div class="vault-editor" id="vault-editor">
+          <div class="vault-textarea-wrap"><textarea id="note-body-input" placeholder="Start writing markdown..."></textarea></div>
+          <div class="vault-preview" id="note-preview"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/vendor/marked.min.js"></script>
+  <script src="assets/js/storage.js"></script>
+  <script>
+    /* ---------- Vault state ---------- */
+    const STORAGE_NOTES = "tfx4-vault-notes";
+    const STORAGE_FOLDERS = "tfx4-vault-folders";
+
+    function loadNotes()   { return TFX.read(STORAGE_NOTES, []); }
+    function saveNotes(v)  { TFX.write(STORAGE_NOTES, v); }
+    function loadFolders() { return TFX.read(STORAGE_FOLDERS, []); }
+    function saveFolders(v){ TFX.write(STORAGE_FOLDERS, v); }
+
+    let notes = loadNotes();
+    let folders = loadFolders();
+    let activeNoteId = null;
+    let activeFolder = null;
+    let activeTag = null;
+    let searchQuery = "";
+
+    function escapeHtml(s) { return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+    /* ---------- Rendering ---------- */
+
+    function renderFileList(targetId, list) {
+      const el = document.getElementById(targetId);
+      if (list.length === 0) {
+        el.innerHTML = '<p style="color:var(--text-faint);font-size:12px;padding:8px;">No notes here yet.</p>';
+        return;
+      }
+      el.innerHTML = list.map((n) => `
+        <div class="file-item${n.id === activeNoteId ? " active" : ""}" data-id="${n.id}">
+          <span class="icon">📄</span>
+          <span class="file-title">${escapeHtml(n.title || "Untitled")}</span>
+        </div>
+      `).join("");
+    }
+
+    function renderAllTab() {
+      let list = notes.slice().sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        list = list.filter((n) =>
+          (n.title || "").toLowerCase().includes(q) ||
+          (n.body || "").toLowerCase().includes(q) ||
+          (n.tags || []).some((t) => t.toLowerCase().includes(q))
+        );
+      }
+      renderFileList("file-list", list);
+    }
+
+    function renderFoldersTab() {
+      const folderEl = document.getElementById("folder-list");
+      const counts = {};
+      folders.forEach((f) => { counts[f] = 0; });
+      notes.forEach((n) => { if (n.folder && counts[n.folder] != null) counts[n.folder]++; });
+      folderEl.innerHTML = folders.map((f) => `
+        <div class="folder-item${f === activeFolder ? " active" : ""}" data-folder="${escapeHtml(f)}">
+          <span class="icon">📁</span>
+          <span>${escapeHtml(f)}</span>
+          <span class="count">${counts[f]}</span>
+        </div>
+      `).join("") || '<p style="color:var(--text-faint);font-size:12px;">No folders yet.</p>';
+
+      const list = activeFolder ? notes.filter((n) => n.folder === activeFolder) : [];
+      renderFileList("folder-files-list", list);
+    }
+
+    function renderTagsTab() {
+      const tagCounts = {};
+      notes.forEach((n) => (n.tags || []).forEach((t) => { tagCounts[t] = (tagCounts[t] || 0) + 1; }));
+      const tagList = Object.keys(tagCounts).sort();
+      const tagEl = document.getElementById("tag-list");
+      tagEl.innerHTML = tagList.map((t) => `
+        <div class="tag-item${t === activeTag ? " active" : ""}" data-tag="${escapeHtml(t)}">
+          <span class="icon">#</span>
+          <span>${escapeHtml(t)}</span>
+          <span class="count">${tagCounts[t]}</span>
+        </div>
+      `).join("") || '<p style="color:var(--text-faint);font-size:12px;">No tags yet — add tags to a note to organise.</p>';
+
+      const list = activeTag ? notes.filter((n) => (n.tags || []).includes(activeTag)) : [];
+      renderFileList("tag-files-list", list);
+    }
+
+    function renderFolderSelect() {
+      const sel = document.getElementById("note-folder-select");
+      sel.innerHTML = '<option value="">(none)</option>' + folders.map((f) =>
+        `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`
+      ).join("");
+      const note = notes.find((n) => n.id === activeNoteId);
+      if (note) sel.value = note.folder || "";
+    }
+
+    function renderAll() {
+      renderAllTab(); renderFoldersTab(); renderTagsTab(); renderFolderSelect();
+    }
+
+    /* ---------- Active-note view ---------- */
+
+    function openNote(id) {
+      activeNoteId = id;
+      const note = notes.find((n) => n.id === id);
+      if (!note) return;
+      document.getElementById("vault-empty").style.display = "none";
+      document.getElementById("vault-note-view").style.display = "flex";
+      document.getElementById("note-title-input").value = note.title || "";
+      document.getElementById("note-body-input").value = note.body || "";
+      renderTagChips(note.tags || []);
+      document.getElementById("note-folder-select").value = note.folder || "";
+      renderPreview(note.body || "");
+      document.getElementById("save-status").textContent = "Saved " + relTime(note.updatedAt);
+      renderAll();
+    }
+
+    function renderTagChips(tags) {
+      document.getElementById("note-tag-chips").innerHTML = tags.map((t) =>
+        `<span class="vault-tag-chip">#${escapeHtml(t)} <span class="remove" data-remove-tag="${escapeHtml(t)}">×</span></span>`
+      ).join("");
+    }
+
+    function renderPreview(body) {
+      document.getElementById("note-preview").innerHTML = window.marked ? marked.parse(body || "") : escapeHtml(body);
+    }
+
+    function autosave() {
+      if (!activeNoteId) return;
+      const note = notes.find((n) => n.id === activeNoteId);
+      if (!note) return;
+      note.title = document.getElementById("note-title-input").value.trim();
+      note.body = document.getElementById("note-body-input").value;
+      note.folder = document.getElementById("note-folder-select").value || "";
+      note.updatedAt = new Date().toISOString();
+      saveNotes(notes);
+      renderPreview(note.body || "");
+      document.getElementById("save-status").textContent = "Saved " + relTime(note.updatedAt);
+      renderAll();
+    }
+
+    function relTime(iso) {
+      const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+      if (mins < 1) return "just now";
+      if (mins < 60) return mins + " min ago";
+      const hrs = Math.round(mins / 60);
+      if (hrs < 24) return hrs + " hr ago";
+      return new Date(iso).toLocaleDateString("en-ZA");
+    }
+
+    /* ---------- Wiring ---------- */
+
+    document.getElementById("new-note-btn").addEventListener("click", () => {
+      const id = "vn-" + Date.now() + Math.random().toString(36).slice(2, 5);
+      const note = {
+        id, title: "New note", body: "", folder: activeFolder || "", tags: activeTag ? [activeTag] : [],
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
+      };
+      notes.unshift(note);
+      saveNotes(notes);
+      openNote(id);
+    });
+
+    document.getElementById("new-folder-btn").addEventListener("click", () => {
+      const name = prompt("Folder name:");
+      if (!name || !name.trim()) return;
+      if (folders.includes(name.trim())) return;
+      folders.push(name.trim());
+      saveFolders(folders);
+      renderAll();
+    });
+
+    document.getElementById("vault-search").addEventListener("input", (e) => {
+      searchQuery = e.target.value.trim();
+      renderAllTab();
+    });
+
+    document.querySelectorAll(".vault-tabs button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".vault-tabs button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.querySelectorAll(".vault-tab-pane").forEach((p) => p.classList.remove("active"));
+        document.querySelector('.vault-tab-pane[data-pane="' + btn.getAttribute("data-tab") + '"]').classList.add("active");
+      });
+    });
+
+    // File-list clicks (delegated across the three lists)
+    document.querySelector(".vault-sidebar").addEventListener("click", (e) => {
+      const fi = e.target.closest(".file-item"); if (fi) return openNote(fi.getAttribute("data-id"));
+      const fo = e.target.closest(".folder-item"); if (fo) { activeFolder = fo.getAttribute("data-folder"); renderFoldersTab(); return; }
+      const ta = e.target.closest(".tag-item"); if (ta) { activeTag = ta.getAttribute("data-tag"); renderTagsTab(); return; }
+    });
+
+    /* ---------- Editing / autosave ---------- */
+    let debounce;
+    ["note-title-input", "note-body-input", "note-folder-select"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", () => {
+        clearTimeout(debounce);
+        document.getElementById("save-status").textContent = "Saving…";
+        debounce = setTimeout(autosave, 350);
+      });
+      document.getElementById(id).addEventListener("change", () => {
+        clearTimeout(debounce); autosave();
+      });
+    });
+
+    /* ---------- Tag chips ---------- */
+    document.getElementById("note-tag-input").addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      const val = e.target.value.trim().replace(/^#/, "");
+      if (!val) return;
+      const note = notes.find((n) => n.id === activeNoteId);
+      if (!note) return;
+      note.tags = note.tags || [];
+      if (!note.tags.includes(val)) note.tags.push(val);
+      renderTagChips(note.tags);
+      e.target.value = "";
+      autosave();
+    });
+    document.getElementById("note-tag-chips").addEventListener("click", (e) => {
+      const rm = e.target.closest("[data-remove-tag]"); if (!rm) return;
+      const tag = rm.getAttribute("data-remove-tag");
+      const note = notes.find((n) => n.id === activeNoteId);
+      if (!note) return;
+      note.tags = (note.tags || []).filter((t) => t !== tag);
+      renderTagChips(note.tags);
+      autosave();
+    });
+
+    /* ---------- View mode toggle ---------- */
+    document.getElementById("view-mode-toggle").addEventListener("click", (e) => {
+      const btn = e.target.closest("button"); if (!btn) return;
+      document.querySelectorAll("#view-mode-toggle button").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const view = btn.getAttribute("data-view");
+      const editor = document.getElementById("vault-editor");
+      editor.className = "vault-editor" + (view === "write-only" ? " write-only" : view === "preview-only" ? " preview-only" : "");
+    });
+
+    /* ---------- Delete / export ---------- */
+    document.getElementById("delete-note-btn").addEventListener("click", () => {
+      if (!activeNoteId) return;
+      if (!confirm("Delete this note? This cannot be undone.")) return;
+      notes = notes.filter((n) => n.id !== activeNoteId);
+      saveNotes(notes);
+      activeNoteId = null;
+      document.getElementById("vault-empty").style.display = "flex";
+      document.getElementById("vault-note-view").style.display = "none";
+      renderAll();
+    });
+
+    document.getElementById("export-note-btn").addEventListener("click", () => {
+      const n = notes.find((x) => x.id === activeNoteId); if (!n) return;
+      const front = "---\n" +
+        "title: " + (n.title || "Untitled") + "\n" +
+        "folder: " + (n.folder || "") + "\n" +
+        "tags: [" + (n.tags || []).map((t) => "\"" + t + "\"").join(", ") + "]\n" +
+        "updated: " + n.updatedAt + "\n" +
+        "---\n\n";
+      download(front + (n.body || ""), (n.title || "note") + ".md", "text/markdown");
+    });
+
+    document.getElementById("export-vault-btn").addEventListener("click", () => {
+      let md = "# Tandem Vault Export\n\nExported " + new Date().toLocaleString("en-ZA") + "\n\n";
+      notes.slice().sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)).forEach((n, i) => {
+        md += "## " + (i + 1) + ". " + (n.title || "Untitled") + "\n\n";
+        md += "_Folder: " + (n.folder || "-") + " | Tags: " + ((n.tags || []).map((t) => "#" + t).join(" ") || "-") + " | Updated: " + n.updatedAt + "_\n\n";
+        md += (n.body || "_(empty)_") + "\n\n---\n\n";
+      });
+      download(md, "tandem-vault-export.md", "text/markdown");
+    });
+
+    function download(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>

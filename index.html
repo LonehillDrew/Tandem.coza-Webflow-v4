@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tandem Flow Explorer — Dashboard</title>
+  <link rel="stylesheet" href="assets/css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand"><span class="logo-dot"></span> Tandem Flow Explorer</div>
+    <nav>
+      <a href="index.html" class="active">Dashboard</a>
+      <a href="chart.html?chart=old">Old Flow</a>
+      <a href="chart.html?chart=new">New Flow</a>
+      <a href="vault.html">Vault</a>
+      <a href="notes.html">Pinned Notes</a>
+    </nav>
+  </header>
+
+  <main class="dashboard-wrap">
+    <h1>Tandem.co.za — Flow Explorer</h1>
+    <p class="lead">Obsidian-style interactive flow-chart viewer for the Tandem site-map documents. Drag any block, save the layout, add pinned notes, customise colours, duplicate charts to edit, and export to PDF / PNG / JPEG.</p>
+
+    <div class="dashboard-section">
+      <h2>Original charts (read-only)</h2>
+      <p style="color:var(--text-muted);font-size:13px;margin-top:-6px;">Canonical source-of-truth. Duplicate to make editable copies.</p>
+      <div class="card-grid" id="builtin-cards"></div>
+    </div>
+
+    <div class="dashboard-section">
+      <h2>Your charts</h2>
+      <div class="actions">
+        <button class="btn" id="new-chart-btn" type="button">+ New chart</button>
+        <button class="btn secondary" id="duplicate-old-btn" type="button">Duplicate Old Flow</button>
+        <button class="btn secondary" id="duplicate-new-btn" type="button">Duplicate New Flow</button>
+      </div>
+      <div id="user-cards"></div>
+      <p id="user-cards-empty" style="color:var(--text-faint);font-size:13px;">No user-created charts yet. Duplicate an original above or start from a blank chart.</p>
+    </div>
+
+    <div class="dashboard-hint">
+      <strong>Tip.</strong> Everything you create (charts, node positions, colours, notes) is saved to this browser's local storage — nothing is uploaded anywhere. Use the export buttons on each chart page to move a chart out as PDF or an image, and use the Vault page for longer-form notes with folders and tags.
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    Tandem Flow Explorer v4 — Data transcribed verbatim from the supplied .mmd flow-chart files. Built for a ZA-based operator; local-first, no external services.
+  </footer>
+
+  <!-- New chart modal -->
+  <div class="modal-backdrop" id="new-chart-modal">
+    <div class="modal">
+      <h2>Create a new chart</h2>
+      <div class="field">
+        <label for="new-chart-name">Chart name</label>
+        <input type="text" id="new-chart-name" class="field-input" placeholder="e.g. Sitemap sketch">
+      </div>
+      <p style="color:var(--text-muted);font-size:12px;margin:0;">A blank chart with three starter sections and one starter node. Add more from Editing mode on the chart page.</p>
+      <div class="actions">
+        <button class="btn ghost small" data-close type="button">Cancel</button>
+        <button class="btn" id="new-chart-confirm" type="button">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Duplicate modal -->
+  <div class="modal-backdrop" id="duplicate-modal">
+    <div class="modal">
+      <h2>Duplicate chart</h2>
+      <div class="field">
+        <label for="duplicate-name">New chart name</label>
+        <input type="text" id="duplicate-name" class="field-input">
+      </div>
+      <p style="color:var(--text-muted);font-size:12px;margin:0;">All nodes, edges, section colours and workspace positions will be copied. The copy is fully editable.</p>
+      <div class="actions">
+        <button class="btn ghost small" data-close type="button">Cancel</button>
+        <button class="btn" id="duplicate-confirm" type="button">Duplicate</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/data-old.js"></script>
+  <script src="assets/js/data-new.js"></script>
+  <script src="assets/js/storage.js"></script>
+  <script>
+    function escapeHtml(s) { return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+    function renderBuiltins() {
+      const charts = [
+        { id: "old", name: "Old Flow", data: window.TANDEM_OLD_FLOW,
+          desc: "The current tandem.co.za structure — flat top navigation, fifteen product categories, dealership-led purchasing." },
+        { id: "new", name: "New Flow", data: window.TANDEM_NEW_FLOW,
+          desc: "The proposed structure — mega-menu shop, filterable PLP/PDP, full cart-to-checkout funnel, account/loyalty area." }
+      ];
+      document.getElementById("builtin-cards").innerHTML = charts.map((c) => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <h2>${escapeHtml(c.name)}</h2>
+            <span class="badge">Read-only</span>
+          </div>
+          <p>${escapeHtml(c.desc)}</p>
+          <div class="stats">
+            <div><strong>${c.data.nodes.length}</strong>nodes</div>
+            <div><strong>${c.data.sections.length}</strong>sections</div>
+            <div><strong>${c.data.edges.length}</strong>edges</div>
+          </div>
+          <a class="btn" href="chart.html?chart=${c.id}">Open →</a>
+        </div>
+      `).join("");
+    }
+
+    function renderUserCharts() {
+      const custom = TFX.read(TFX.keys.charts, []);
+      const empty = document.getElementById("user-cards-empty");
+      const container = document.getElementById("user-cards");
+      if (custom.length === 0) {
+        empty.style.display = "block";
+        container.innerHTML = "";
+        return;
+      }
+      empty.style.display = "none";
+      container.innerHTML = custom.map((c) => `
+        <div class="chart-list-item" data-chart-id="${c.id}">
+          <div class="title">
+            <strong>${escapeHtml(c.name)}</strong>
+            <span>${c.nodes.length} nodes · ${c.edges.length} edges · created ${new Date(c.createdAt).toLocaleDateString("en-ZA")}</span>
+          </div>
+          <a class="btn" href="chart.html?chart=${c.id}">Open</a>
+          <button class="btn secondary small" data-action="rename" type="button">Rename</button>
+          <button class="btn danger small" data-action="delete" type="button">Delete</button>
+        </div>
+      `).join("");
+    }
+
+    document.getElementById("user-cards").addEventListener("click", (e) => {
+      const item = e.target.closest("[data-chart-id]");
+      if (!item) return;
+      const id = item.getAttribute("data-chart-id");
+      const action = e.target.getAttribute("data-action");
+      if (action === "delete") {
+        if (confirm("Delete this chart? Its layout, colours and pinned notes will also be removed. This cannot be undone.")) {
+          TFX.deleteChart(id);
+          renderUserCharts();
+        }
+      } else if (action === "rename") {
+        const current = TFX.getChart(id);
+        const next = prompt("Rename chart:", current.name);
+        if (next && next.trim()) {
+          TFX.renameChart(id, next.trim());
+          renderUserCharts();
+        }
+      }
+    });
+
+    /* ---- New chart modal ---- */
+    const newModal = document.getElementById("new-chart-modal");
+    document.getElementById("new-chart-btn").addEventListener("click", () => {
+      document.getElementById("new-chart-name").value = "";
+      newModal.classList.add("visible");
+      setTimeout(() => document.getElementById("new-chart-name").focus(), 0);
+    });
+    document.getElementById("new-chart-confirm").addEventListener("click", () => {
+      const name = document.getElementById("new-chart-name").value.trim() || "Untitled chart";
+      const id = TFX.createBlankChart(name);
+      window.location.href = "chart.html?chart=" + encodeURIComponent(id);
+    });
+
+    /* ---- Duplicate modal ---- */
+    const dupModal = document.getElementById("duplicate-modal");
+    let dupSourceId = null;
+    document.getElementById("duplicate-old-btn").addEventListener("click", () => {
+      dupSourceId = "old";
+      document.getElementById("duplicate-name").value = "Old Flow (copy)";
+      dupModal.classList.add("visible");
+    });
+    document.getElementById("duplicate-new-btn").addEventListener("click", () => {
+      dupSourceId = "new";
+      document.getElementById("duplicate-name").value = "New Flow (copy)";
+      dupModal.classList.add("visible");
+    });
+    document.getElementById("duplicate-confirm").addEventListener("click", () => {
+      const name = document.getElementById("duplicate-name").value.trim() || "Copy";
+      const id = TFX.duplicateChart(dupSourceId, name);
+      window.location.href = "chart.html?chart=" + encodeURIComponent(id);
+    });
+
+    /* ---- Close modals on backdrop / [data-close] / Escape ---- */
+    document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) backdrop.classList.remove("visible");
+      });
+      backdrop.querySelectorAll("[data-close]").forEach((btn) => {
+        btn.addEventListener("click", () => backdrop.classList.remove("visible"));
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") document.querySelectorAll(".modal-backdrop.visible").forEach((m) => m.classList.remove("visible"));
+    });
+
+    renderBuiltins();
+    renderUserCharts();
+  </script>
+</body>
+</html>

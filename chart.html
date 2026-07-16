@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chart — Tandem Flow Explorer</title>
+  <link rel="stylesheet" href="assets/css/styles.css" />
+</head>
+<body data-default-chart="old" data-mode="reading">
+  <header class="site-header">
+    <div class="brand"><span class="logo-dot"></span> Tandem Flow Explorer</div>
+    <nav>
+      <a href="index.html">Dashboard</a>
+      <a href="chart.html?chart=old">Old Flow</a>
+      <a href="chart.html?chart=new">New Flow</a>
+      <a href="vault.html">Vault</a>
+      <a href="notes.html">Pinned Notes</a>
+    </nav>
+  </header>
+
+  <div class="viewer-shell">
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <h3>Chart</h3>
+        <input class="field-input" id="chart-title-input" placeholder="Chart title" />
+        <div style="margin-top:6px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--text-faint);">
+          <span id="chart-title" style="color:var(--text-normal);font-weight:500;font-size:12px;"></span>
+          <span id="editability-badge" class="badge">—</span>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <h3>Mode</h3>
+        <div class="segmented" id="mode-toggle">
+          <button data-mode="reading" class="active" type="button">Reading</button>
+          <button data-mode="editing" type="button">Editing</button>
+        </div>
+        <p style="font-size:11px;color:var(--text-faint);margin:6px 0 0;">
+          Reading: browse. Editing: click empty canvas to add node · click node to edit · Shift-click two nodes to link · Delete key removes selection.
+        </p>
+      </div>
+
+      <div class="sidebar-section">
+        <h3>Search</h3>
+        <input type="text" id="search-input" placeholder="Search nodes…" />
+      </div>
+
+      <div class="sidebar-section">
+        <h3>Sections</h3>
+        <div class="filter-actions">
+          <button class="btn secondary small" id="select-all-btn" type="button">Select all</button>
+          <button class="btn secondary small" id="select-none-btn" type="button">None</button>
+        </div>
+        <div class="section-filter-list" id="section-filters"></div>
+      </div>
+
+      <div class="sidebar-section">
+        <h3>Appearance</h3>
+        <p style="font-size:11px;color:var(--text-faint);margin:0 0 4px;">Click a swatch to change colour.</p>
+        <div class="appearance-list" id="appearance-list"></div>
+      </div>
+
+      <div class="sidebar-section">
+        <h3>Canvas</h3>
+        <div class="canvas-controls">
+          <button class="btn secondary small" id="fit-btn" type="button">Fit</button>
+          <button class="btn secondary small" id="reset-btn" type="button">Reset layout</button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <h3>Export</h3>
+        <div class="canvas-controls">
+          <button class="btn secondary small" id="export-png-btn" type="button">PNG</button>
+          <button class="btn secondary small" id="export-jpg-btn" type="button">JPEG</button>
+          <button class="btn secondary small" id="export-pdf-btn" type="button">PDF</button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div id="node-detail"><p class="empty">Click a node to see details.</p></div>
+      </div>
+
+      <div class="sidebar-section">
+        <h3>Pinned notes</h3>
+        <div id="notes-list"></div>
+        <div class="notes-io" style="margin-top:6px;">
+          <button class="btn secondary small" id="export-md-btn" type="button">Export .md</button>
+          <button class="btn secondary small" id="export-json-btn" type="button">Backup</button>
+          <label class="btn secondary small" style="cursor:pointer;">
+            Restore
+            <input type="file" id="import-json-input" accept="application/json" style="display:none;" />
+          </label>
+        </div>
+      </div>
+    </aside>
+
+    <div class="canvas-wrap" id="canvas-wrap">
+      <div id="canvas-inner" style="width:100%;height:100%;position:absolute;inset:0;"></div>
+
+      <div class="canvas-floating top-left">
+        <div class="mode-banner" id="mode-banner">Click a node or empty space to pin a note</div>
+      </div>
+
+      <div class="canvas-floating top-right">
+        <button class="chip-btn" id="add-note-toggle" type="button">
+          <span>📌</span><span class="label">+ Add note</span>
+        </button>
+      </div>
+
+      <div class="canvas-floating bottom-right">
+        <div class="zoom-controls">
+          <button id="zoom-in-btn" title="Zoom in">+</button>
+          <button id="zoom-out-btn" title="Zoom out">−</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/vendor/d3.min.js"></script>
+  <script src="assets/vendor/marked.min.js"></script>
+  <script src="assets/vendor/html2canvas.min.js"></script>
+  <script src="assets/vendor/jspdf.umd.min.js"></script>
+  <script src="assets/js/data-old.js"></script>
+  <script src="assets/js/data-new.js"></script>
+  <script src="assets/js/storage.js"></script>
+  <script src="assets/js/graph.js"></script>
+  <script src="assets/js/notes.js"></script>
+  <script src="assets/js/tools.js"></script>
+  <script src="assets/js/chart-page.js"></script>
+</body>
+</html>
